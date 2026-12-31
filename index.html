@@ -1,7 +1,13 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nocturna</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png"><meta name="theme-color" content="#000000">
 <style>body{margin:0;background:#000;color:#fbe9ee;font-family:system-ui,sans-serif}main{max-width:480px;margin:auto;padding:16px;display:flex;flex-direction:column;gap:10px}h1{font-family:Georgia,serif;color:#f08aa2;margin:0}input,select,button{min-height:44px;border-radius:12px;border:1px solid #8a4656;background:#1d0d12;color:#fbe9ee;padding:0 12px;font-size:16px}button{background:#e8718d;color:#160308;font-weight:700;border:0}form{display:flex;flex-direction:column;gap:10px}.c{background:#1d0d12;border:1px solid #5a2834;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}nav{display:flex;gap:8px;flex-wrap:wrap}.mini{align-self:flex-start;min-height:36px;font-size:14px}.estrela{position:fixed;color:#f08aa2;pointer-events:none;animation:pisca 2.4s infinite}.bolha{position:fixed;bottom:-40px;border:1px solid #f08aa2;border-radius:50%;pointer-events:none;animation:sobe 9s linear infinite}.flutua{animation:flutua 5s ease-in-out infinite}@keyframes pisca{50%{opacity:.15}}@keyframes sobe{to{transform:translateY(-110vh)}}@keyframes flutua{50%{transform:translateY(-10px)}}@media(prefers-reduced-motion:reduce){.estrela,.bolha,.flutua{animation:none}}.foto{width:56px;height:56px;border-radius:50%;object-fit:cover}nav button{flex:1}</style></head>
-<body><main id="app">Carregando…</main>
+<body><main id="app">
+  <div style="text-align:center;padding:40px">
+    <div style="width:40px;height:40px;border:3px solid #5a2834;border-top-color:#f08aa2;border-radius:50%;animation:girar 1s linear infinite;margin:auto"></div>
+    <p>Conectando…</p>
+  </div>
+  <style>@keyframes girar{to{transform:rotate(360deg)}}</style>
+</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const db=supabase.createClient('https://swewqfmwfgzdkctuckzp.supabase.co','sb_publishable_UwogLvkV47TjMB8GXDD8Hw_FDD39cdN');
@@ -23,13 +29,33 @@ const dados=f=>Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]
 
 function login(){const enfeite=[8,22,38,55,70,88].map((x,i)=>`<span aria-hidden="true" class="estrela" style="left:${x}%;top:${6+(i*37)%80}%;animation-delay:${i*.4}s">✦</span><span aria-hidden="true" class="bolha" style="left:${(x+9)%96}%;width:${10+i*4}px;height:${10+i*4}px;animation-delay:${i*1.3}s"></span>`).join('');
 app.innerHTML=`${enfeite}<img class="flutua" src="${logo()}" alt="Nocturna Banho e Tosa" style="width:100%"><form id="f">${campo('email','E-mail','email','required')}${campo('password','Senha','password','required')}<button>Entrar</button></form>`;
-$('f').onsubmit=async e=>{e.preventDefault();const r=await db.auth.signInWithPassword(dados(e.target));if(r.error)alert('Não foi possível entrar. Confira e-mail, senha e internet.');else iniciar()}}
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const botao = e.target.querySelector('button');
+  botao.disabled = true;
+  botao.textContent = 'Entrando…';
+  
+  const r=await db.auth.signInWithPassword(dados(e.target));
+  
+  if(r.error){
+    alert('Não foi possível entrar. Confira e-mail, senha e internet.');
+    botao.disabled = false;
+    botao.textContent = 'Entrar';
+  }else{
+    iniciar();
+  }
+}
 
 async function iniciar(){const {data:{session}}=await db.auth.getSession();if(!session)return login();
 eu=ok(await db.from('profiles').select().eq('id',session.user.id).single());
 if(!eu.papel){app.innerHTML='<p>Seu acesso ainda não foi liberado pelo administrador.</p><button id="s">Sair</button>';$('s').onclick=sair;return}
 agenda()}
-async function sair(){await db.auth.signOut();login()}
+async function sair(){
+  if(confirm('Deseja realmente sair?')){
+    await db.auth.signOut();
+    login();
+  }
+}
 function tela(titulo,html){app.innerHTML=`<nav><button id="na">Agenda</button><button id="nc">Clientes</button>${eu.papel!=='ajudante'?'<button id="nl">Loja</button><button id="nf">Financeiro</button>':''}${eu.papel==='adm'?'<button id="na2" aria-label="Ajustes" title="Ajustes" style="flex:0 0 44px;padding:0;font-size:20px">⚙</button>':''}<button id="ns">Sair</button></nav><h1>${titulo}</h1>${html}`;
 $('na').onclick=agenda;$('nc').onclick=clientes;$('ns').onclick=sair;if($('nl'))$('nl').onclick=loja;if($('nf'))$('nf').onclick=financeiro;if($('na2'))$('na2').onclick=ajustes}
 const time=async()=>ok(await db.from('profiles').select().not('papel','is',null));
@@ -45,7 +71,11 @@ tela('Agenda',`<button id="novo" class="mini">+ Novo agendamento</button>${anna(
 ${ags.filter(a=>!filtro||a.responsavel===filtro).map(a=>`<div class="c">${a.pets.foto?`<img class="foto" src="${img[a.pets.foto]}" alt="">`:''}<b>${new Date(a.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} ${esc(a.pets.nome)}</b><span>${esc(a.servico)} ${esc(nomes[a.responsavel]||'')}</span><span style="color:#f08aa2">${esc(a.pets.alertas)}</span><select data-id="${a.id}" aria-label="Status">${opts(st,a.status)}</select></div>`).join('')}`);
 $('dia').onchange=e=>{dia=e.target.value||hoje();agenda()};if($('fl'))$('fl').onchange=e=>{filtro=e.target.value;agenda()};
 app.querySelectorAll('[data-id]').forEach(s=>s.onchange=async()=>ok(await db.from('agendamentos').update({status:s.value}).eq('id',s.dataset.id)));
-$('novo').onclick=()=>{tela('Novo agendamento',`<form id="f"><select name="pet_id" required aria-label="Pet">${opts([['','Escolha o pet'],...pets.map(p=>[p.id,p.nome])])}</select><label>Data</label><input name="data" type="date" value="${dia}" required>${campo('hora','Hora','time','required')}${campo('servico','Serviço','text','required')}<select name="responsavel" aria-label="Responsável">${opts(quem)}</select><button>Agendar</button></form>`);
+$('novo').onclick=()=>{
+  tela('Novo agendamento',`
+    <button onclick="agenda()" class="mini">← Voltar para agenda</button>
+    <form id="f">
+      <select name="pet_id" required aria-label="Pet">${opts([['','Escolha o pet'],...pets.map(p=>[p.id,p.nome])])}</select>
 $('f').onsubmit=async e=>{e.preventDefault();const {hora,data,...d}=dados(e.target);ok(await db.from('agendamentos').insert({...d,responsavel:d.responsavel||null,inicio:new Date(data+'T'+hora).toISOString()}));dia=data;agenda()}}}
 
 async function clientes(){const lista=ok(await db.from('clientes').select('*,pets(*)').order('nome'));
@@ -101,5 +131,13 @@ const f=$('f'),m=app.querySelector('img[alt=Anna]');f.oninput=()=>{m.style.width
 f.onsubmit=async e=>{e.preventDefault();const d={tam:+f.tam.value,x:+f.x.value,y:+f.y.value,whatsapp:f.whatsapp.value};
 for(const k of ['logo','mascote'])if(f[k].files[0])d[k]=await enviar('publico','marca',f[k].files[0],true);
 cfg=ok(await db.from('config').update(d).eq('id',1).select().single());alert('Salvo.');ajustes()}}
-(async()=>{cfg=(await db.from('config').select().maybeSingle()).data||{};await (location.search==='?loja'?vitrine():iniciar())})().catch(()=>app.textContent='Não foi possível abrir. Confira a internet e se os arquivos SQL foram executados.');
+}).catch(()=>{
+  app.innerHTML = `
+    <div style="text-align:center;padding:20px">
+      <h2>🔌 Sem conexão</h2>
+      <p>Não foi possível conectar. Verifique sua internet e tente novamente.</p>
+      <button onclick="location.reload()">Recarregar</button>
+    </div>
+  `;
+});
 </script></body></html>
