@@ -1,0 +1,11 @@
+create table public.lancamentos(id bigint generated always as identity primary key, descricao text not null, valor numeric(10,2) not null check(valor<>0), data date not null, ajudante uuid references public.profiles on delete set null);
+create table public.comissao(id int primary key default 1 check(id=1), ativa boolean not null default false, pct numeric(5,2) not null default 10 check(pct between 0 and 100));
+insert into public.comissao default values;
+alter table public.lancamentos enable row level security;
+alter table public.comissao enable row level security;
+revoke all on public.lancamentos, public.comissao from anon, authenticated;
+grant select, insert, delete on public.lancamentos to authenticated;
+grant select, update on public.comissao to authenticated;
+create policy gestao on public.lancamentos for all to authenticated using (public.meu_papel() in ('adm','dona')) with check (public.meu_papel() in ('adm','dona'));
+create policy gestao on public.comissao for all to authenticated using (public.meu_papel() in ('adm','dona')) with check (public.meu_papel() in ('adm','dona'));
+create policy pet_apagar on storage.objects for delete to authenticated using (bucket_id='pets' and public.meu_papel() in ('adm','dona'));

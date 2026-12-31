@@ -1,0 +1,105 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nocturna</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png"><meta name="theme-color" content="#000000">
+<style>body{margin:0;background:#000;color:#fbe9ee;font-family:system-ui,sans-serif}main{max-width:480px;margin:auto;padding:16px;display:flex;flex-direction:column;gap:10px}h1{font-family:Georgia,serif;color:#f08aa2;margin:0}input,select,button{min-height:44px;border-radius:12px;border:1px solid #8a4656;background:#1d0d12;color:#fbe9ee;padding:0 12px;font-size:16px}button{background:#e8718d;color:#160308;font-weight:700;border:0}form{display:flex;flex-direction:column;gap:10px}.c{background:#1d0d12;border:1px solid #5a2834;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}nav{display:flex;gap:8px;flex-wrap:wrap}.mini{align-self:flex-start;min-height:36px;font-size:14px}.estrela{position:fixed;color:#f08aa2;pointer-events:none;animation:pisca 2.4s infinite}.bolha{position:fixed;bottom:-40px;border:1px solid #f08aa2;border-radius:50%;pointer-events:none;animation:sobe 9s linear infinite}.flutua{animation:flutua 5s ease-in-out infinite}@keyframes pisca{50%{opacity:.15}}@keyframes sobe{to{transform:translateY(-110vh)}}@keyframes flutua{50%{transform:translateY(-10px)}}@media(prefers-reduced-motion:reduce){.estrela,.bolha,.flutua{animation:none}}.foto{width:56px;height:56px;border-radius:50%;object-fit:cover}nav button{flex:1}</style></head>
+<body><main id="app">Carregando…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://swewqfmwfgzdkctuckzp.supabase.co','sb_publishable_UwogLvkV47TjMB8GXDD8Hw_FDD39cdN');
+const app=document.getElementById('app'), $=i=>document.getElementById(i);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hoje=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let eu, mes=hoje().slice(0,7), dia=hoje(), filtro='', cfg={};
+const url=p=>db.storage.from('publico').getPublicUrl(p).data.publicUrl;
+const arq=(n,l)=>`<label>${l}</label><input name="${n}" type="file" accept="image/*">`;
+async function enviar(bucket,pasta,file,png){const img=await createImageBitmap(file),k=Math.min(1,900/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+const tipo=png?'image/png':'image/jpeg',blob=await new Promise(r=>cv.toBlob(r,tipo,.85)),nome=pasta+'/'+Date.now()+(png?'.png':'.jpg');ok(await db.storage.from(bucket).upload(nome,blob,{contentType:tipo}));return nome}
+async function fotos(paths){const p=paths.filter(Boolean);if(!p.length)return{};return Object.fromEntries(ok(await db.storage.from('pets').createSignedUrls(p,3600)).map(x=>[x.path,x.signedUrl]))}
+const logo=()=>cfg.logo?url(cfg.logo):'logo.jpg', mascote=()=>cfg.mascote?url(cfg.mascote):'anna.png';
+const anna=()=>`<div style="overflow:hidden;display:flex;justify-content:center;flex:none"><img src="${mascote()}" alt="Anna" style="width:${cfg.tam||160}px;transform:translate(${cfg.x||0}px,${cfg.y||0}px)"></div>`;
+const ok=r=>{if(r.error){alert(r.error.code==='23505'?'Essa pessoa já tem um atendimento nesse horário.':'Não deu certo: '+r.error.message);throw r.error}return r.data};
+const campo=(n,l,t='text',req='')=>`<label>${l}</label><input name="${n}" type="${t}" ${req}>`;
+const opts=(a,sel)=>a.map(([v,l])=>`<option value="${esc(v)}" ${v==sel?'selected':''}>${esc(l)}</option>`).join('');
+const dados=f=>Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]));
+
+function login(){const enfeite=[8,22,38,55,70,88].map((x,i)=>`<span aria-hidden="true" class="estrela" style="left:${x}%;top:${6+(i*37)%80}%;animation-delay:${i*.4}s">✦</span><span aria-hidden="true" class="bolha" style="left:${(x+9)%96}%;width:${10+i*4}px;height:${10+i*4}px;animation-delay:${i*1.3}s"></span>`).join('');
+app.innerHTML=`${enfeite}<img class="flutua" src="${logo()}" alt="Nocturna Banho e Tosa" style="width:100%"><form id="f">${campo('email','E-mail','email','required')}${campo('password','Senha','password','required')}<button>Entrar</button></form>`;
+$('f').onsubmit=async e=>{e.preventDefault();const r=await db.auth.signInWithPassword(dados(e.target));if(r.error)alert('Não foi possível entrar. Confira e-mail, senha e internet.');else iniciar()}}
+
+async function iniciar(){const {data:{session}}=await db.auth.getSession();if(!session)return login();
+eu=ok(await db.from('profiles').select().eq('id',session.user.id).single());
+if(!eu.papel){app.innerHTML='<p>Seu acesso ainda não foi liberado pelo administrador.</p><button id="s">Sair</button>';$('s').onclick=sair;return}
+agenda()}
+async function sair(){await db.auth.signOut();login()}
+function tela(titulo,html){app.innerHTML=`<nav><button id="na">Agenda</button><button id="nc">Clientes</button>${eu.papel!=='ajudante'?'<button id="nl">Loja</button><button id="nf">Financeiro</button>':''}${eu.papel==='adm'?'<button id="na2" aria-label="Ajustes" title="Ajustes" style="flex:0 0 44px;padding:0;font-size:20px">⚙</button>':''}<button id="ns">Sair</button></nav><h1>${titulo}</h1>${html}`;
+$('na').onclick=agenda;$('nc').onclick=clientes;$('ns').onclick=sair;if($('nl'))$('nl').onclick=loja;if($('nf'))$('nf').onclick=financeiro;if($('na2'))$('na2').onclick=ajustes}
+const time=async()=>ok(await db.from('profiles').select().not('papel','is',null));
+
+async function agenda(){const ini=new Date(dia+'T00:00'), fim=new Date(ini);fim.setDate(fim.getDate()+1);
+const [eq,pets,ags]=await Promise.all([time(),db.from('pets').select('id,nome,foto').order('nome').then(ok),db.from('agendamentos').select('*,pets(nome,alertas,foto)').gte('inicio',ini.toISOString()).lt('inicio',fim.toISOString()).order('inicio').then(ok)]);
+const aj=eq.filter(p=>p.papel==='ajudante'), nomes=Object.fromEntries(eq.map(p=>[p.id,p.nome]));
+const quem=[['','Sem responsável'],...aj.map(p=>[p.id,p.nome])];
+const st=[['aguardando','Aguardando'],['no banho','No banho'],['pronto','Pronto']];
+const img=await fotos(ags.map(a=>a.pets.foto));
+tela('Agenda',`<button id="novo" class="mini">+ Novo agendamento</button>${anna()}<div class="c">Anna: ${ags.length?'temos '+ags.length+' atendimento(s) neste dia!':'dia livre. Que tal chamar um cliente sumido?'}</div>
+<input id="dia" type="date" value="${dia}">${aj.length?`<select id="fl" aria-label="Filtrar por ajudante">${opts([['','Todos'],...aj.map(p=>[p.id,p.nome])],filtro)}</select>`:''}
+${ags.filter(a=>!filtro||a.responsavel===filtro).map(a=>`<div class="c">${a.pets.foto?`<img class="foto" src="${img[a.pets.foto]}" alt="">`:''}<b>${new Date(a.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} ${esc(a.pets.nome)}</b><span>${esc(a.servico)} ${esc(nomes[a.responsavel]||'')}</span><span style="color:#f08aa2">${esc(a.pets.alertas)}</span><select data-id="${a.id}" aria-label="Status">${opts(st,a.status)}</select></div>`).join('')}`);
+$('dia').onchange=e=>{dia=e.target.value||hoje();agenda()};if($('fl'))$('fl').onchange=e=>{filtro=e.target.value;agenda()};
+app.querySelectorAll('[data-id]').forEach(s=>s.onchange=async()=>ok(await db.from('agendamentos').update({status:s.value}).eq('id',s.dataset.id)));
+$('novo').onclick=()=>{tela('Novo agendamento',`<form id="f"><select name="pet_id" required aria-label="Pet">${opts([['','Escolha o pet'],...pets.map(p=>[p.id,p.nome])])}</select><label>Data</label><input name="data" type="date" value="${dia}" required>${campo('hora','Hora','time','required')}${campo('servico','Serviço','text','required')}<select name="responsavel" aria-label="Responsável">${opts(quem)}</select><button>Agendar</button></form>`);
+$('f').onsubmit=async e=>{e.preventDefault();const {hora,data,...d}=dados(e.target);ok(await db.from('agendamentos').insert({...d,responsavel:d.responsavel||null,inicio:new Date(data+'T'+hora).toISOString()}));dia=data;agenda()}}}
+
+async function clientes(){const lista=ok(await db.from('clientes').select('*,pets(*)').order('nome'));
+const img=await fotos(lista.flatMap(c=>c.pets.map(p=>p.foto)));
+tela('Clientes e pets',`<button id="novo" class="mini">+ Novo cliente</button>${lista.map(c=>`<details class="c"><summary>${esc(c.nome)}: ${esc(c.pets.map(p=>p.nome).join(', '))}</summary><p>WhatsApp: ${esc(c.whatsapp)}<br>E-mail: ${esc(c.email)}<br>Endereço: ${esc(c.endereco)}<br>Emergência: ${esc(c.emergencia)}<br>${esc(c.obs)}</p>${eu.papel!=='ajudante'?`<button class="mini" data-del="${c.id}">Remover cliente</button>`:''}${c.pets.map(p=>`<p>${p.foto?`<img class="foto" src="${img[p.foto]}" alt=""><br>`:''}<b>${esc(p.nome)}</b>, ${esc(p.raca_porte)}<br>Idade: ${esc(p.idade)}<br>Vacinas: ${esc(p.vacinas)}<br>Alertas: ${esc(p.alertas)}<br><label>Trocar foto <input type="file" accept="image/*" data-pet="${p.id}"></label></p>`).join('')}</details>`).join('')}`);
+app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const c=lista.find(x=>x.id==b.dataset.del);
+if(!confirm('Remover '+c.nome+'? Os pets e agendamentos desse cliente também serão apagados.'))return;
+const paths=c.pets.map(p=>p.foto).filter(Boolean);if(paths.length)ok(await db.storage.from('pets').remove(paths));
+ok(await db.from('clientes').delete().eq('id',c.id));clientes()});
+app.querySelectorAll('[data-pet]').forEach(i=>i.onchange=async()=>{const foto=await enviar('pets','fotos',i.files[0]);ok(await db.from('pets').update({foto}).eq('id',i.dataset.pet));clientes()});
+$('novo').onclick=()=>{tela('Novo cliente',`<form id="f">${campo('nome','Nome do tutor','text','required')}${campo('whatsapp','WhatsApp','tel')}${campo('email','E-mail','email')}${campo('endereco','Endereço')}${campo('emergencia','Contato de emergência')}${campo('obs','Observações')}${campo('pet','Nome do pet','text','required')}${campo('raca_porte','Raça e porte')}${campo('idade','Idade')}${campo('vacinas','Vacinas')}${campo('alertas','Alertas')}${arq('foto','Foto do pet')}<button>Salvar</button></form>`);
+$('f').onsubmit=async e=>{e.preventDefault();const file=e.target.foto.files[0],{pet,raca_porte,idade,vacinas,alertas,foto:_,...c}=Object.fromEntries(new FormData(e.target));
+const foto=file?await enviar('pets','fotos',file):null;
+const novo=ok(await db.from('clientes').insert(c).select().single());
+ok(await db.from('pets').insert({cliente_id:novo.id,nome:pet,raca_porte,idade,vacinas,alertas,foto}));clientes()}}}
+
+const papeis=[['ajudante','Ajudante'],['dona','Dona'],['adm','Administrador']];
+async function funcao(body){const r=await db.functions.invoke('criar-usuario',{body});if(r.error){let m='Confira se a função criar-usuario foi publicada no Supabase.';try{m=(await r.error.context.json()).erro||m}catch{}alert(m);return false}return true}
+async function equipe(){const u=ok(await db.from('profiles').select().order('nome'));
+$('eq').innerHTML=`<form id="novo-f" class="c"><b>Novo funcionário</b>${campo('nome','Nome','text','required')}${campo('email','Login (e-mail)','email','required')}${campo('senha','Senha (mínimo 8)','password','required minlength="8" autocomplete="new-password"')}<select name="papel" aria-label="Permissão">${opts(papeis,'ajudante')}</select><button>Cadastrar</button></form>
+${u.map(p=>`<form class="c" data-u="${p.id}"><input name="nome" value="${esc(p.nome)}" aria-label="Nome"><select name="papel" aria-label="Permissão" ${p.id===eu.id?'disabled':''}>${opts([['','Sem acesso'],...papeis],p.papel||'')}</select><button class="mini">Salvar</button><button type="button" class="mini" data-s="${p.id}">Nova senha</button></form>`).join('')}`;
+$('novo-f').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;if(await funcao(Object.fromEntries(new FormData(e.target)))){alert('Funcionário cadastrado.');equipe()}else b.disabled=false};
+app.querySelectorAll('[data-u]').forEach(f=>f.onsubmit=async e=>{e.preventDefault();const d=dados(f);if('papel' in d)d.papel=d.papel||null;ok(await db.from('profiles').update(d).eq('id',f.dataset.u));alert('Salvo.');equipe()});
+app.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{const senha=prompt('Nova senha (mínimo 8 caracteres):');if(senha&&await funcao({acao:'senha',id:b.dataset.s,senha}))alert('Senha trocada.')})}
+const real=v=>'R$ '+Number(v).toFixed(2).replace('.',',');
+const card=p=>`${p.foto?`<img src="${url(p.foto)}" alt="" style="width:100%;border-radius:10px">`:''}<b>${esc(p.nome)}</b><span>${real(p.preco)}</span>`;
+async function loja(){const l=ok(await db.from('produtos').select().order('nome'));
+tela('Loja',`<p><a style="color:#f08aa2" href="?loja" target="_blank">Abrir vitrine dos clientes</a></p><form id="f" class="c"><b>Novo produto</b>${campo('nome','Nome','text','required')}${campo('preco','Preço','number','required step="0.01" min="0.01"')}${arq('foto','Foto')}<button>Salvar</button></form>${l.map(p=>`<div class="c">${card(p)}<button class="mini" data-p="${p.id}">${p.oculto?'Mostrar':'Ocultar'}</button></div>`).join('')}`);
+$('f').onsubmit=async e=>{e.preventDefault();const f=e.target,file=f.foto.files[0];ok(await db.from('produtos').insert({nome:f.nome.value,preco:f.preco.value,foto:file?await enviar('publico','produtos',file):null}));loja()};
+app.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{const p=l.find(x=>x.id==b.dataset.p);ok(await db.from('produtos').update({oculto:!p.oculto}).eq('id',p.id));loja()})}
+async function vitrine(){const l=ok(await db.from('produtos').select().eq('oculto',false).order('nome')),car={};
+app.innerHTML=`<img src="${logo()}" alt="Nocturna" style="width:60%;align-self:center"><h1>Loja</h1>${l.map(p=>`<div class="c">${card(p)}<button data-add="${p.id}">Adicionar</button></div>`).join('')}<div class="c" id="car">Carrinho vazio</div>`;
+const desenha=()=>{const it=l.filter(p=>car[p.id]),tot=it.reduce((a,p)=>a+p.preco*car[p.id],0),msg='Olá! Quero pedir:\n'+it.map(p=>car[p.id]+'x '+p.nome).join('\n')+'\nTotal: '+real(tot),n=(cfg.whatsapp||'').replace(/\D/g,'');
+$('car').innerHTML=it.length?it.map(p=>`<span>${car[p.id]}x ${esc(p.nome)} <button class="mini" data-tira="${p.id}">Tirar</button></span>`).join('')+`<b>Total: ${real(tot)}</b><a style="color:#f08aa2" href="https://wa.me/${n?'55'+n:''}?text=${encodeURIComponent(msg)}">Enviar pedido pelo WhatsApp</a>`:'Carrinho vazio';
+app.querySelectorAll('[data-tira]').forEach(b=>b.onclick=()=>{car[b.dataset.tira]--;desenha()})};
+app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{car[b.dataset.add]=(car[b.dataset.add]||0)+1;desenha()})}
+async function financeiro(){const [a,m]=mes.split('-').map(Number),fim=new Date(Date.UTC(a,m,1)).toISOString().slice(0,10);
+const [l,c,eq]=await Promise.all([db.from('lancamentos').select().gte('data',mes+'-01').lt('data',fim).order('data').then(ok),db.from('comissao').select().single().then(ok),time()]);
+const aj=eq.filter(p=>p.papel==='ajudante'),ent=l.filter(x=>x.valor>0).reduce((t,x)=>t+ +x.valor,0),sai=-l.filter(x=>x.valor<0).reduce((t,x)=>t+ +x.valor,0);
+const com=c.ativa?eq.map(p=>[p.nome,l.filter(x=>x.ajudante===p.id&&x.valor>0).reduce((t,x)=>t+ +x.valor,0)*c.pct/100]).filter(x=>x[1]):[],tc=com.reduce((t,x)=>t+x[1],0);
+tela('Financeiro',`<input id="mes" type="month" value="${mes}" aria-label="Mês"><div class="c">Lucro do mês<b style="font-size:28px">${real(ent-sai-tc)}</b><span>Entradas ${real(ent)}<br>Saídas ${real(sai)}<br>Comissões ${real(tc)}</span></div>
+<form id="cf" class="c"><label><input type="checkbox" name="ativa" ${c.ativa?'checked':''} style="min-height:0"> Pagar comissão (opcional)</label><label>Porcentagem</label><input name="pct" type="number" min="0" max="100" step="0.01" value="${c.pct}">${com.map(x=>`<span>${esc(x[0])}: ${real(x[1])}</span>`).join('')}<button class="mini">Salvar comissão</button></form>
+<form id="f" class="c"><b>Novo lançamento</b><select name="tipo" aria-label="Tipo">${opts([['1','Entrada'],['-1','Saída']])}</select>${campo('descricao','Descrição','text','required')}${campo('valor','Valor','number','required step="0.01" min="0.01"')}<label>Data</label><input name="data" type="date" value="${hoje()}" required><select name="ajudante" aria-label="Ajudante">${opts([['','Sem ajudante'],...aj.map(p=>[p.id,p.nome])])}</select><button>Lançar</button></form>
+${l.map(x=>`<div class="c"><span>${x.data.split('-').reverse().join('/')} ${esc(x.descricao)}</span><b>${real(x.valor)}</b><button class="mini" data-x="${x.id}">Apagar</button></div>`).join('')}`);
+$('mes').onchange=e=>{mes=e.target.value||hoje().slice(0,7);financeiro()};
+$('cf').onsubmit=async e=>{e.preventDefault();ok(await db.from('comissao').update({ativa:e.target.ativa.checked,pct:+e.target.pct.value}).eq('id',1));financeiro()};
+$('f').onsubmit=async e=>{e.preventDefault();const {tipo,valor,ajudante,...d}=dados(e.target);ok(await db.from('lancamentos').insert({...d,valor:valor*tipo,ajudante:ajudante||null}));mes=d.data.slice(0,7);financeiro()};
+app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(confirm('Apagar este lançamento?')){ok(await db.from('lancamentos').delete().eq('id',b.dataset.x));financeiro()}})}
+function ajustes(){const faixa=(n,l,a,b)=>`<label>${l}</label><input name="${n}" type="range" min="${a}" max="${b}" value="${cfg[n]}">`;
+tela('Ajustes',`<details class="c"><summary>Funcionários</summary><div id="eq" style="display:flex;flex-direction:column;gap:10px"></div></details><details class="c"><summary>Aparência e loja</summary>${anna()}<form id="f">${arq('logo','Trocar logo')}${arq('mascote','Trocar mascote (PNG sem fundo)')}${faixa('tam','Tamanho do mascote',80,320)}${faixa('x','Mover para os lados',-150,150)}${faixa('y','Mover para cima ou para baixo',-150,150)}<label>WhatsApp da loja (com DDD)</label><input name="whatsapp" type="tel" value="${esc(cfg.whatsapp)}"><button>Salvar</button></form></details>`);
+equipe();
+const f=$('f'),m=app.querySelector('img[alt=Anna]');f.oninput=()=>{m.style.width=f.tam.value+'px';m.style.transform=`translate(${f.x.value}px,${f.y.value}px)`};
+f.onsubmit=async e=>{e.preventDefault();const d={tam:+f.tam.value,x:+f.x.value,y:+f.y.value,whatsapp:f.whatsapp.value};
+for(const k of ['logo','mascote'])if(f[k].files[0])d[k]=await enviar('publico','marca',f[k].files[0],true);
+cfg=ok(await db.from('config').update(d).eq('id',1).select().single());alert('Salvo.');ajustes()}}
+(async()=>{cfg=(await db.from('config').select().maybeSingle()).data||{};await (location.search==='?loja'?vitrine():iniciar())})().catch(()=>app.textContent='Não foi possível abrir. Confira a internet e se os arquivos SQL foram executados.');
+</script></body></html>
